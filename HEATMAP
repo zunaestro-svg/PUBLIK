@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <title>Dashboard GIS – Heat Map Isu Global Malaysia</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    #app {
+      display: flex;
+      height: 100%;
+      width: 100%;
+    }
+
+    #map {
+      flex: 2;
+      height: 100%;
+    }
+
+    #sidebar {
+      flex: 1;
+      max-width: 430px;
+      border-left: 1px solid #ddd;
+      padding: 10px 14px;
+      box-sizing: border-box;
+      overflow-y: auto;
+      background: #fafafa;
+    }
+
+    h1 {
+      font-size: 1.05rem;
+      margin: 0 0 4px 0;
+    }
+
+    h2 {
+      font-size: 0.9rem;
+      margin: 10px 0 4px 0;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .issue-card {
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      border: 1px solid #eee;
+      cursor: pointer;
+      transition: background 0.15s ease, box-shadow 0.15s ease;
+      font-size: 0.88rem;
+      background: #ffffff;
+    }
+
+    .issue-card:hover {
+      background: #f5f5f5;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+
+    .issue-card.active {
+      border-color: #1976d2;
+      box-shadow: 0 0 0 2px rgba(25,118,210,0.15);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      margin-left: 4px;
+    }
+
+    .badge-critical {
+      background: #f44336;
+      color: white;
+    }
+
+    .badge-high {
+      background: #ff9800;
+      color: white;
+    }
+
+    .badge-medium {
+      background: #ffeb3b;
+      color: #333;
+    }
+
+    .badge-low {
+      background: #4caf50;
+      color: white;
+    }
+
+    .legend {
+      background: white;
+      padding: 6px 8px;
+      font-size: 0.8rem;
+      line-height: 1.2;
+      border-radius: 6px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+    }
+
+    .legend-title {
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      margin-bottom: 3px;
+    }
+
+    .legend-color {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      margin-right: 6px;
+      border: 1px solid rgba(0,0,0,0.4);
+    }
+
+    #detail-panel {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #ddd;
+      background: #ffffff;
+      font-size: 0.85rem;
+    }
+
+    #detail-title {
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    #detail-meta {
+      font-size: 0.78rem;
+      color: #555;
+      margin-bottom: 4px;
+    }
+
+    #detail-desc {
+      margin-bottom: 6px;
+    }
+
+    #warning-list {
+      padding-left: 16px;
+      margin: 0;
+    }
+
+    #warning-list li {
+      margin-bottom: 3px;
+    }
+
+    .section-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #666;
+      margin-top: 6px;
+      margin-bottom: 2px;
+    }
+
+    .small {
+      font-size: 0.75rem;
+      color: #666;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="map"></div>
+    <div id="sidebar">
+      <h1>Dashboard GIS – Isu Global & Malaysia</h1>
+      <p class="small" style="margin-top:0;">
+        Klik pada marker di peta atau kad isu di sebelah untuk lihat ringkasan & <strong>warning indicators</strong>.
+      </p>
+
+      <div id="detail-panel">
+        <div id="detail-title">Tiada isu dipilih</div>
+        <div id="detail-meta">Pilih isu di peta atau senarai untuk lihat butiran.</div>
+        <div id="detail-desc"></div>
+        <div class="section-label">Warning Indicators</div>
+        <ul id="warning-list">
+          <li>–</li>
+        </ul>
+      </div>
+
+      <h2>🟥 Kritikal</h2>
+      <div id="list-critical"></div>
+
+      <h2>🟧 Tinggi</h2>
+      <div id="list-high"></div>
+
+      <h2>🟨 Sederhana / 🟩 Rendah</h2>
+      <div id="list-others"></div>
+
+      <p class="small">
+        Nota: Kedudukan marker adalah anggaran geografi hotspot; tahap risiko berdasarkan penilaian strategik (heat map).
+      </p>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    // Definisi isu – lokasi, tahap risiko, dan warning indicators
+    const issues = [
+      {
+        id: "lcs",
+        name: "Laut China Selatan (LCS)",
+        level: "critical",
+        lat: 5.0,
+        lng: 112.0,
+        likelihood: "Tinggi",
+        impact: "Tinggi",
+        desc: "Tuntutan bertindih, kehadiran kapal pengawal pantai & militia China, risiko kepada ZEE dan O&G Malaysia.",
+        warningIndicators: [
+          "Peningkatan kekerapan & durasi kapal pengawal pantai / militia China di ZEE Malaysia.",
+          "Manuver agresif terhadap kapal APMM/TLDM atau kapal O&G Malaysia.",
+          "Pengisytiharan unilateral China (contoh: larangan tangkapan ikan / eksplorasi) di kawasan tumpang tindih.",
+          "Kempen naratif rasmi/medianya yang menyebut Malaysia secara spesifik sebagai 'pelanggar kedaulatan'."
+        ]
+      },
+      {
+        id: "taiwan",
+        name: "Selat Taiwan / AS–China",
+        level: "critical",
+        lat: 23.5,
+        lng: 121.0,
+        likelihood: "Tinggi",
+        impact: "Tinggi",
+        desc: "Risiko blokade, eskalasi tentera dan gangguan rantaian bekalan semikonduktor global.",
+        warningIndicators: [
+          "Latihan PLA mengelilingi Taiwan dengan skala lebih besar & kerap.",
+          "Aktiviti menyerupai blokade separa (NOTAM/NAVTEX yang menghalang laluan komersial utama).",
+          "Mobilisasi besar aset AS/Jepun ke sekitar Taiwan / First Island Chain.",
+          "Pengumuman sekatan/kawalan eksport baharu terhadap semikonduktor dan peralatan fabrikasi.",
+          "Evakuasi / pengurangan drastik warga asing & ekspatriat dari Taiwan."
+        ]
+      },
+      {
+        id: "cyber",
+        name: "Siber & Disinformasi",
+        level: "critical",
+        lat: 4.0,
+        lng: 109.0, // sekitar Malaysia
+        likelihood: "Tinggi",
+        impact: "Tinggi",
+        desc: "Serangan ke atas bank, telco, pelabuhan, serta operasi maklumat yang boleh mengganggu kestabilan politik & sosial.",
+        warningIndicators: [
+          "Peningkatan ketara cubaan phishing, DDoS, ransomware terhadap bank, GLC, telco, utiliti, pelabuhan dan agensi kerajaan.",
+          "Corak probing berulang dari infrastruktur/IP yang dikaitkan dengan aktor negara tertentu.",
+          "Kemunculan naratif tular seragam tentang isu kaum/agama, LCS, Taiwan, Palestin yang sejajar dengan kepentingan asing.",
+          "Kebocoran data skala besar melibatkan institusi strategik Malaysia."
+        ]
+      },
+      {
+        id: "hormuz",
+        name: "Teluk / Selat Hormuz (Iran–Saudi)",
+        level: "high",
+        lat: 26.5,
+        lng: 56.3,
+        likelihood: "Tinggi",
+        impact: "Sederhana–Tinggi",
+        desc: "Risiko serangan ke atas tanker & ketidakstabilan harga minyak global.",
+        warningIndicators: [
+          "Kenaikan premium insurans kapal dan surcaj perang untuk laluan Teluk.",
+          "Serangan atau ancaman terhadap tanker yang membawa minyak / LNG ke Asia.",
+          "Peningkatan retorik konfrontasi Iran–AS / Iran–Saudi (termasuk ujian misil jarak jauh).",
+          "Keputusan OPEC+ yang drastik mengurangkan pengeluaran minyak."
+        ]
+      },
+      {
+        id: "redsea",
+        name: "Laut Merah – Suez / Tanduk Afrika",
+        level: "high",
+        lat: 20.0,
+        lng: 40.0,
+        likelihood: "Tinggi",
+        impact: "Sederhana–Tinggi",
+        desc: "Serangan dron/peluru berpandu ke kapal dagang dan gangguan laluan Asia–Eropah.",
+        warningIndicators: [
+          "Kekerapan serangan dron/peluru berpandu/lanun ke atas kapal dagang meningkat.",
+          "Syarikat perkapalan besar umum rerouting konsisten mengelak Laut Merah / Suez.",
+          "Penempatan tambahan aset tentera laut kuasa besar di Bab el-Mandeb dan sekitarnya.",
+          "Konflik dalaman di Sudan/Ethiopia/Yemen menjejaskan operasi pelabuhan strategik."
+        ]
+      },
+      {
+        id: "aukus",
+        name: "AUKUS & Indo-Pasifik",
+        level: "high",
+        lat: -25.0,
+        lng: 133.0,
+        likelihood: "Tinggi",
+        impact: "Sederhana–Tinggi",
+        desc: "Pengukuhan footprint tentera AS–UK–Australia dan risiko miscalculation di rantau.",
+        warningIndicators: [
+          "Peningkatan operasi / latihan AUKUS berhampiran SLOC Malaysia & Laut China Selatan.",
+          "Permintaan rasmi atau tidak rasmi untuk akses pangkalan / port call yang lebih kerap di ASEAN.",
+          "Retorik China mengkritik negara ASEAN tertentu sebagai 'alat AUKUS'.",
+          "Pengumuman integrasi teknologi sensitif (kapal selam nuklear, ISR) di sekitar rantau."
+        ]
+      },
+      {
+        id: "ukrainerussia",
+        name: "Perang Ukraine–Rusia",
+        level: "high",
+        lat: 48.4,
+        lng: 31.0,
+        likelihood: "Tinggi",
+        impact: "Sederhana",
+        desc: "Tekanan terhadap komoditi global (gandum, baja, tenaga) dan ekonomi Eropah.",
+        warningIndicators: [
+          "Perluasan garis depan dan penggunaan senjata baharu yang menaikkan tahap eskalasi.",
+          "Pakej sekatan baharu EU/AS dengan fokus secondary sanctions yang menyentuh negara ketiga.",
+          "Volatiliti melampau pada harga gandum, baja, minyak & gas.",
+          "Serangan besar-besaran ke atas infrastruktur tenaga/nuklear Ukraine."
+        ]
+      },
+      {
+        id: "migration",
+        name: "Migrasi, Pelarian & Trafficking",
+        level: "high",
+        lat: 12.0,
+        lng: 96.0, // Laut Andaman / laluan ke rantau
+        likelihood: "Sederhana–Tinggi",
+        impact: "Sederhana–Tinggi",
+        desc: "Aliran bot pelarian, pemerdagangan manusia dan tekanan sosial di negara transit/tujuan.",
+        warningIndicators: [
+          "Peningkatan jumlah bot pelarian/pendatang dikesan di Laut Andaman, Selat Melaka, Laut Sulu–Sulawesi.",
+          "Laporan konsisten tentang khemah transit / safe house di negara jiran.",
+          "Kes penipuan dokumen perjalanan, visa dan pas sempadan meningkat.",
+          "Kejatuhan mendadak keadaan keselamatan / ekonomi di negara sumber pelarian (contoh Myanmar, Afghanistan)."
+        ]
+      },
+      {
+        id: "sahel",
+        name: "Sahel – Keganasan & Pengaruh Rusia",
+        level: "medium",
+        lat: 15.0,
+        lng: 0.0,
+        likelihood: "Tinggi",
+        impact: "Rendah–Sederhana",
+        desc: "Hotspot IS/Al-Qaeda dan kudeta; impak tidak langsung melalui EU & naratif radikal.",
+        warningIndicators: [
+          "Peningkatan serangan IS/Al-Qaeda di Mali, Burkina Faso, Niger dan negara jiran.",
+          "Perluasan footprint kumpulan tentera upahan (contoh Wagner / pengganti) di Sahel.",
+          "Kandungan ekstremis merujuk 'kejayaan jihad Sahel' muncul dalam bahasa Melayu/Indonesia.",
+          "Pergerakan individu dari/ke Sahel yang mencurigakan melalui hub penerbangan rantau."
+        ]
+      },
+      {
+        id: "greece_turkey",
+        name: "Greece–Turkey / Mediterranean",
+        level: "medium",
+        lat: 39.0,
+        lng: 26.0,
+        likelihood: "Sederhana",
+        impact: "Rendah–Sederhana",
+        desc: "Ketegangan maritim, migrasi ke EU dan implikasi politik dalaman Eropah.",
+        warningIndicators: [
+          "Insiden hampir tembung (near-miss) antara jet / kapal perang Greece–Turkey menjadi lebih kerap.",
+          "Peningkatan kemasukan pelarian/pendatang ke Greece mengakibatkan krisis politik EU.",
+          "Retorik tegas mengenai hak maritim & EEZ, termasuk ugutan eksplisit."
+        ]
+      },
+      {
+        id: "ethiopia",
+        name: "Ethiopia / GERD / Nil (tanpa Red Sea)",
+        level: "low",
+        lat: 9.0,
+        lng: 40.0,
+        likelihood: "Sederhana",
+        impact: "Rendah",
+        desc: "Konflik etnik & isu air; kesan terhad jika tidak menjangkau Laut Merah.",
+        warningIndicators: [
+          "Rundingan dam gagal dan Mesir/Ethiopia mula mengisyaratkan tindakan ketenteraan.",
+          "Serangan langsung ke atas infrastruktur empangan atau ancaman 'pre-emptive strike'.",
+          "Gelombang baharu pelarian Ethiopia / Sudan yang besar."
+        ]
+      },
+      {
+        id: "spain",
+        name: "Sepanyol / Tekanan Dalaman EU",
+        level: "low",
+        lat: 40.0,
+        lng: -3.0,
+        likelihood: "Rendah–Sederhana",
+        impact: "Rendah–Sederhana",
+        desc: "Isu pemisahan & politik domestik; kesan terhad kecuali jika mempengaruhi dasar EU secara besar.",
+        warningIndicators: [
+          "Referendum tidak sah atau tindakan unilateral serius oleh Catalonia / wilayah lain.",
+          "Kerajaan Sepanyol tumbang berulang kali sehingga menggugat kestabilan dasar EU.",
+          "Kebangkitan besar parti populis anti-perdagangan/anti-globalisasi di Sepanyol yang mempengaruhi blok EU."
+        ]
+      }
+    ];
+
+    function getColor(level) {
+      switch (level) {
+        case "critical": return "#f44336";
+        case "high": return "#ff9800";
+        case "medium": return "#ffeb3b";
+        case "low": return "#4caf50";
+        default: return "#607d8b";
+      }
+    }
+
+    // Inisialisasi peta
+    const map = L.map("map").setView([15, 80], 2.3);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 7,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    const markerMap = {};
+    const cardMap = {};
+
+    const listCritical = document.getElementById("list-critical");
+    const listHigh = document.getElementById("list-high");
+    const listOthers = document.getElementById("list-others");
+
+    const detailTitle = document.getElementById("detail-title");
+    const detailMeta = document.getElementById("detail-meta");
+    const detailDesc = document.getElementById("detail-desc");
+    const warningList = document.getElementById("warning-list");
+
+    function updateDetailPanel(issue) {
+      if (!issue) {
+        detailTitle.textContent = "Tiada isu dipilih";
+        detailMeta.textContent = "Pilih isu di peta atau senarai untuk lihat butiran.";
+        detailDesc.textContent = "";
+        warningList.innerHTML = "<li>–</li>";
+        return;
+      }
+
+      detailTitle.textContent = issue.name;
+      detailMeta.textContent = `Tahap: ${issue.level.toUpperCase()} | Kebarangkalian: ${issue.likelihood} | Impak: ${issue.impact}`;
+      detailDesc.textContent = issue.desc;
+
+      warningList.innerHTML = "";
+      issue.warningIndicators.forEach(w => {
+        const li = document.createElement("li");
+        li.textContent = w;
+        warningList.appendChild(li);
+      });
+
+      // highlight kad aktif
+      Object.values(cardMap).forEach(c => c.classList.remove("active"));
+      const card = cardMap[issue.id];
+      if (card) card.classList.add("active");
+    }
+
+    function createCard(issue) {
+      const div = document.createElement("div");
+      div.className = "issue-card";
+      div.dataset.issueId = issue.id;
+
+      let badgeClass = "badge-low";
+      if (issue.level === "critical") badgeClass = "badge-critical";
+      else if (issue.level === "high") badgeClass = "badge-high";
+      else if (issue.level === "medium") badgeClass = "badge-medium";
+
+      div.innerHTML = `
+        <strong>${issue.name}</strong>
+        <span class="badge ${badgeClass}">${issue.level.toUpperCase()}</span><br/>
+        <span style="font-size:0.75rem;">Kebarangkalian: ${issue.likelihood} | Impak: ${issue.impact}</span>
+        <div style="font-size:0.78rem; margin-top:4px;">${issue.desc}</div>
+      `;
+
+      div.onclick = () => {
+        const marker = markerMap[issue.id];
+        if (marker) {
+          map.setView(marker.getLatLng(), 4);
+          marker.openPopup();
+        }
+        updateDetailPanel(issue);
+      };
+
+      return div;
+    }
+
+    issues.forEach(issue => {
+      // Marker di peta
+      const marker = L.circleMarker([issue.lat, issue.lng], {
+        radius: 8,
+        fillColor: getColor(issue.level),
+        color: "#000",
+        weight: 1,
+        opacity: 0.8,
+        fillOpacity: 0.9
+      }).addTo(map);
+
+      const popupContent = `
+        <strong>${issue.name}</strong><br/>
+        Tahap: ${issue.level.toUpperCase()}<br/>
+        Kebarangkalian: ${issue.likelihood}<br/>
+        Impak: ${issue.impact}<br/><br/>
+        <span style="font-size:0.8rem;">${issue.desc}</span><br/><br/>
+        <span style="font-size:0.75rem; font-weight:600;">Warning Indicators (ringkas):</span>
+        <ul style="margin:2px 0 0 16px; padding:0; font-size:0.75rem;">
+          ${issue.warningIndicators.slice(0,2).map(w => `<li>${w}</li>`).join("")}
+        </ul>
+      `;
+
+      marker.bindPopup(popupContent);
+
+      marker.on("click", () => {
+        updateDetailPanel(issue);
+      });
+
+      markerMap[issue.id] = marker;
+
+      // Kad di sidebar
+      const card = createCard(issue);
+      cardMap[issue.id] = card;
+
+      if (issue.level === "critical") listCritical.appendChild(card);
+      else if (issue.level === "high") listHigh.appendChild(card);
+      else listOthers.appendChild(card);
+    });
+
+    // Legend
+    const legend = L.control({ position: "bottomright" });
+
+    legend.onAdd = function () {
+      const div = L.DomUtil.create("div", "legend");
+      div.innerHTML = `
+        <div class="legend-title">Tahap Risiko</div>
+        <div class="legend-item"><span class="legend-color" style="background:#f44336;"></span> Kritikal</div>
+        <div class="legend-item"><span class="legend-color" style="background:#ff9800;"></span> Tinggi</div>
+        <div class="legend-item"><span class="legend-color" style="background:#ffeb3b;"></span> Sederhana</div>
+        <div class="legend-item"><span class="legend-color" style="background:#4caf50;"></span> Rendah</div>
+      `;
+      return div;
+    };
+
+    legend.addTo(map);
+  </script>
+</body>
+</html>
